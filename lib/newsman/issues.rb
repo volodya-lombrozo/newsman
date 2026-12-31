@@ -25,14 +25,45 @@ require 'json'
 
 IMPORTANT_ISSUE = 'soon'
 
+# Keep the search total separate from the numbers GitHub made available.
+ReviewCount = Struct.new(:total, :references, :incomplete) do
+  def to_i
+    total
+  end
+
+  def to_s
+    return total.to_s if references.empty?
+
+    labels = number_labels
+    labels << '...' if incomplete || labels.size != total
+    "#{total} [#{labels.join(', ')}]"
+  end
+
+  private
+
+  def number_labels
+    counts = references.map(&:first).tally
+    references.map do |number, url|
+      repo = url.split('/').last(2).join('/') if url && counts[number] > 1
+      "#{repo}##{number}"
+    end
+  end
+end
+
 # Represents how many issues a user reviewed (labeled, assigned, commented, etc.)
 # and how many of those were closed, during a given period.
 class IssueActivity
-  attr_reader :reviewed, :closed
-
   def initialize(reviewed, closed)
     @reviewed = reviewed
     @closed = closed
+  end
+
+  def reviewed
+    @reviewed&.to_i
+  end
+
+  def closed
+    @closed&.to_i
   end
 
   def to_s

@@ -22,6 +22,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+require_relative 'issues'
+
 # This class represents a useful abstraction over Github API.
 class Github
   def initialize(token, client: nil)
@@ -53,17 +55,18 @@ class Github
     reviewed_query = "is:issue involves:#{username} updated:>=#{since} #{repositories}"
     closed_query = "is:issue is:closed involves:#{username} closed:>=#{since} #{repositories}"
     puts "Searching issues reviewed using the following query: '#{reviewed_query}'"
-    reviewed = @client.search_issues(reviewed_query).total_count
+    reviewed = review_count(reviewed_query)
     puts "Searching issues closed using the following query: '#{closed_query}'"
-    closed = @client.search_issues(closed_query).total_count
+    closed = review_count(closed_query)
     IssueActivity.new(reviewed, closed)
   end
 
   def pull_requests_reviewed(username, repositories)
-    since = date_one_week_ago(Date.today)
-    query = "is:pr reviewed-by:#{username} updated:>=#{since} #{repositories}"
-    puts "Searching pull requests reviewed using the following query: '#{query}'"
-    @client.search_issues(query).total_count
+    @client.search_issues(reviewed_pr_query(username, repositories)).total_count
+  end
+
+  def pull_request_activity(username, repositories)
+    review_count(reviewed_pr_query(username, repositories))
   end
 
   def parse_pr(pull_request)
@@ -88,6 +91,57 @@ class Github
     number = issue.number.to_s
     puts "Found issue in #{repository}:[##{number}] #{title}"
     [title, repository, number]
+  end
+
+  private
+
+  def reviewed_pr_query(username, repositories)
+    query = "is:pr reviewed-by:#{username} updated:>=#{date_one_week_ago(Date.today)} #{repositories}"
+    puts "Searching pull requests reviewed using the following query: '#{query}'"
+    query
+  end
+
+  def review_count(query)
+    result = @client.search_issues(query)
+    references = {}
+    incomplete = false
+    status = each_review_page(result) do |page|
+      collect_references(page.items, references) if page.respond_to?(:items)
+      incomplete ||= page.total_count != result.total_count
+      incomplete ||= page.respond_to?(:incomplete_results) && page.incomplete_results
+    end
+    ReviewCount.new(result.total_count, references.values, incomplete || status == :partial)
+  end
+
+  def collect_references(items, references)
+    Array(items).each do |item|
+      next unless item.number
+
+      id = item.id if item.respond_to?(:id)
+      url = item.repository_url if item.respond_to?(:repository_url)
+      # Different repositories can share a number. Only coalesce known IDs.
+      references[id || Object.new] = [item.number, url]
+    end
+  end
+
+  def each_review_page(result)
+    yield result
+    response = @client.last_response if @client.respond_to?(:last_response)
+    while response && response.rels[:next]
+      response = next_review_page(response)
+      return :partial unless response
+
+      yield response.data
+    end
+    :complete
+  end
+
+  def next_review_page(response)
+    return if response.headers['X-RateLimit-Remaining'] == '0'
+
+    response.rels[:next].get
+  rescue Octokit::TooManyRequests, Octokit::ServerError, Faraday::TimeoutError, Faraday::ConnectionFailed => e
+    warn "Could not fetch more review numbers (#{e.class})"
   end
 end
 
