@@ -100,7 +100,7 @@ def generate
   prs = github.pull_requests(github_username, github_repositories)
   issues = github.issues(github_username, github_repositories)
   issues_reviewed = github.issues_reviewed(github_username, github_repositories)
-  prs_reviewed = github.pull_requests_reviewed(github_username, github_repositories)
+  prs_reviewed = github.pull_request_activity(github_username, github_repositories)
   puts "\nNow lets test some aggregation using OpenAI\n\n"
   assistant = Assistant.new(openai_token, model: options[:model])
   # Build previous results
