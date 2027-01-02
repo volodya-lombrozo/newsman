@@ -39,13 +39,7 @@ class Github
   end
 
   def issues(username, repositories)
-    one_year_ago = Date.today.prev_year.strftime('%Y-%m-%d')
-    query = "is:issue is:open assignee:#{username}"\
-      " created:>=#{one_year_ago} #{repositories} label:#{IMPORTANT_ISSUE}"
-    puts "Searching issues using the following query: '#{query}'"
-    @client.search_issues(query).items.map do |issue|
-      parse_issue(issue)
-    end.select(&:important?)
+    repositories.split.flat_map { |repository| repository_issues(username, repository) }
   end
 
   def issues_reviewed(username, repositories)
@@ -88,6 +82,30 @@ class Github
     number = issue.number.to_s
     puts "Found issue in #{repository}:[##{number}] #{title}"
     [title, repository, number]
+  end
+
+  private
+
+  def repository_issues(username, repository)
+    one_year_ago = Date.today.prev_year.strftime('%Y-%m-%d')
+    important = important_label?(repository.delete_prefix('repo:'))
+    selector = important ? "label:#{IMPORTANT_ISSUE}" : 'no:label'
+    query = "is:issue is:open assignee:#{username}"\
+      " created:>=#{one_year_ago} #{repository} #{selector}"
+    puts "Searching issues using the following query: '#{query}'"
+    @client.search_issues(query).items.map { |issue| parse_issue(issue) }
+           .select { |issue| important ? issue.important? : issue.labels.empty? }
+  end
+
+  def important_label?(repository)
+    page = 1
+    loop do
+      labels = @client.labels(repository, page: page, per_page: 100)
+      return true if labels.any? { |label| label.name == IMPORTANT_ISSUE }
+      return false if labels.length < 100
+
+      page += 1
+    end
   end
 end
 

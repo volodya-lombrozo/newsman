@@ -18,12 +18,12 @@ Newsman is a simple script that collects information about a developer's weekly 
 is:pr author:volodya-lombrozo created:>=2024-11-29 repo:objectionary/jeo-maven-plugin repo:objectionary/opeo-maven-plugin
 ```
 
-2. **Open Issues Assigned to the Author with the `soon` Label**  
+2. **Open Issues Assigned to the Author**
 The tool retrieves issues that:  
 - Were opened in the last year  
 - Are currently open  
 - Are assigned to the specified author  
-- Have the label `soon`  
+- Have the label `soon` when that repository defines it, or have no label if the repository does not define `soon`
 
 Example query:  
 ```
